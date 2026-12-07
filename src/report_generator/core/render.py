@@ -27,6 +27,7 @@ COLORS = ["#2474b5", "#d95f02", "#168653", "#9857aa", "#bc3143", "#876441",
 CAP_COLORS = {100e-12: "#efcce8", 10e-9: "#83df91", 100e-9: "#b9e6f2",
               1e-6: "#ffff00", 4.7e-6: "#3767ff", 10e-6: "#ff0000"}
 PLACEMENT_SIDES = ("Top", "Bottom")
+PLACEMENT_DPI = 440
 rcParams["axes.unicode_minus"] = False
 
 
@@ -190,7 +191,7 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
         extent = np.ptp(np.asarray(layout_bounds), axis=0)
         ratio = extent[0] / max(extent[1], 1e-9)
         width = min(13, max(5.5, 7.8 * ratio + .4))
-    fig = Figure(figsize=(width, 9), dpi=110, facecolor="black")
+    fig = Figure(figsize=(width, 9), dpi=PLACEMENT_DPI, facecolor="black")
     ax = fig.add_subplot(111, facecolor="black")
     cap_edges = []
     for (selected_cap, color), verts in sorted(polygons.items(), key=lambda item: item[0][0]):

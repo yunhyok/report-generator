@@ -91,7 +91,8 @@ def test_geometry_rotation_bottom_mirror_and_unknown_dimensions(tmp_path, monkey
     assert captured["background"] == (0, 0, 0, 1)
     assert not captured["axes_visible"]
     with Image.open(path) as image:
-        assert image.height == 990 and image.width > image.height
+        assert render.PLACEMENT_DPI >= 440
+        assert image.height == 9 * render.PLACEMENT_DPI and image.width > image.height
         assert image.convert("RGB").getpixel((0, 0)) == (0, 0, 0)
     config.settings.bottom_mirror = False
     spd.components[0].outline_vertices = ((-1, 0), (1, 0), (0, 1))
@@ -491,7 +492,7 @@ def test_empty_placement_face_has_honest_label_and_only_true_outline(
     monkeypatch.setattr(render, "_finish", capture)
     path = render.render_placement(spd, config, side, tmp_path / "empty-face.png")
     with Image.open(path) as image:
-        assert image.height == 990
+        assert image.height == 9 * render.PLACEMENT_DPI
         assert image.convert("RGB").getpixel((0, 0)) == (0, 0, 0)
 
 

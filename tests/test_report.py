@@ -253,6 +253,31 @@ def test_empty_spd_still_has_two_placement_panels(tmp_path):
     w.close()
 
 
+@pytest.mark.parametrize("w_mm,h_mm,expected_width,expected_height", [
+    (1, 10, 605, 990),
+    (20, 5, 850, 990 * 850 / (13 * 110)),
+])
+def test_high_res_placement_keeps_excel_display_size(tmp_path, w_mm, h_mm, expected_width, expected_height):
+    import io
+    from PIL import Image
+    from report_generator.core.render import PLACEMENT_DPI
+
+    spd = SpdData("synthetic.spd", {}, components=[
+        Component("C1", "C", x_mm=0, y_mm=0, width_mm=w_mm, height_mm=h_mm, is_cap=True),
+    ])
+    result = build_report(ReportConfig(), spd, None, tmp_path / "hires.xlsx")
+    book = openpyxl.load_workbook(result.path)
+    try:
+        top = book["CAP_배치도면"]._images[0]
+        assert top.anchor.ext.cx / 9525 == pytest.approx(expected_width, abs=1)
+        assert top.anchor.ext.cy / 9525 == pytest.approx(expected_height, abs=1)
+        with Image.open(io.BytesIO(top._data())) as raw:
+            assert raw.height == 9 * PLACEMENT_DPI
+            assert raw.height >= 4 * 990
+    finally:
+        book.close()
+
+
 def test_no_spd_omits_placement_panels(tmp_path):
     config, ts = data()
     pages, _ = plan_pages(config, None, ts)

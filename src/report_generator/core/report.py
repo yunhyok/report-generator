@@ -279,9 +279,9 @@ def _note(ws, row, text, column=2):
     cell.alignment = Alignment(vertical="center")
 
 
-def _add_image(ws, path, anchor, max_width=900):
+def _add_image(ws, path, anchor, max_width=900, max_height=None):
     image = Image(path)
-    ratio = min(1, max_width / image.width)
+    ratio = min(1, max_width / image.width, *([max_height / image.height] if max_height else []))
     image.width *= ratio
     image.height *= ratio
     ws.add_image(image, anchor)
@@ -600,7 +600,7 @@ def build_report(config: ReportConfig, spd: SpdData | None, ts: TouchstoneData |
                     for side_index, side in enumerate(payload):
                         checkpoint(cancel)
                         path = render_placement(spd, config, side, Path(images) / f"placement-{side}.png")
-                        image_bottom = max(image_bottom, _add_image(ws, path, "B4" if side_index == 0 else "P4", max_width=850))
+                        image_bottom = max(image_bottom, _add_image(ws, path, "B4" if side_index == 0 else "P4", max_width=850, max_height=990))
                 elif kind == "group":
                     group = payload
                     path = render_group_plot(ts, config, group, Path(images) / f"group-{index}.png",
