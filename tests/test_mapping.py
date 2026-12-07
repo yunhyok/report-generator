@@ -194,3 +194,16 @@ def test_spd_positive_terminal_overrides_fallback_name_and_exact_ts_descriptor()
     assert row.spd_port == spd.ports[0].name
     ts.ports[0].description = "Port21_LGA1::0_RAIL_A"
     assert not suggest_mappings(spd, ts)[0].confirmed
+
+
+def test_shared_spd_net_preserved_across_multiple_port_candidates():
+    spd = SpdData("synthetic", {}, ports=[
+        Port(39, "Port39_SITE0::RAIL_A/0", net="RAIL_A/0", instance="SITE0", site="SITE0", channel="RAIL_A"),
+        Port(58, "Port58_LGA::RAIL_A/0", net="RAIL_A/0", instance="LGA", site="SITE0", channel="RAIL_A"),
+        Port(40, "Port40_SITE0::RAIL_B/0", net="RAIL_B/0", instance="SITE0", site="SITE0", channel="RAIL_B"),
+        Port(59, "Port59_LGA::RAIL_B_ALT", net="RAIL_B_ALT", instance="LGA", site="SITE0", channel="RAIL_B"),
+    ])
+    ts = touchstone(Port(1, "RAIL_A/0"), Port(2, "RAIL_B/0"))
+    rows = suggest_mappings(spd, ts)
+    assert (rows[0].net, rows[0].spd_port, rows[0].confirmed) == ("RAIL_A/0", "", False)
+    assert (rows[1].net, rows[1].spd_port, rows[1].confirmed) == ("RAIL_B", "", False)

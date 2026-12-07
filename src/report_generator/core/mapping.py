@@ -119,8 +119,9 @@ def suggest_mappings(spd: SpdData | None, ts: TouchstoneData | None) -> list[Cha
                 matching = [p for p in candidates if p.name == port.description or p.description == port.description]
                 if matching:
                     candidates = matching
-        if ts and len(candidates) == 1:
-            net = candidates[0].net or net
+        candidate_nets = {p.net for p in candidates}
+        if ts and len(candidate_nets) == 1:
+            net = next(iter(candidate_nets)) or net
         confirmed = bool(channel and site != "") and (not ts or not spd or len(candidates) == 1)
         rows.append(ChannelMapping(
             port_index=port.index if ts else None,

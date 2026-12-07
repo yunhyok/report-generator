@@ -368,6 +368,52 @@ def test_placement_ignores_cap_activation_status_without_legend_counts(tmp_path,
     assert [(row["capacitance_f"], row["count"]) for row in summarize_caps(spd, config)] == [(100e-9, 1)]
 
 
+@pytest.mark.parametrize("side", ["Top", "Bottom"])
+def test_placement_colors_all_populated_caps_regardless_of_channel_activation(tmp_path, monkeypatch, side):
+    spd = SpdData("synthetic.spd", {}, models={
+        "C100N": SpiceModel("C100N", 100e-9, valid=True),
+        "C1U": SpiceModel("C1U", 1e-6, valid=True),
+        "C4U7": SpiceModel("C4U7", 4.7e-6, valid=True),
+    }, components=[
+        Component("C1", "C100N", ["RAIL_A/0", "GND"], status="Enabled", side=side,
+                  x_mm=0, y_mm=0, width_mm=1, height_mm=.5, is_cap=True),
+        Component("C2", "C1U", ["RAIL_B/0", "GND"], status="Automatic", side=side,
+                  x_mm=2, y_mm=0, width_mm=1, height_mm=.5, is_cap=True),
+        Component("C3", "C4U7", ["RAIL_C/0", "GND"], status="Disabled", side=side,
+                  x_mm=4, y_mm=0, width_mm=1, height_mm=.5, is_cap=True),
+        Component("U1", "IC", ["RAIL_A/0"], side=side, x_mm=6, y_mm=0, width_mm=1, height_mm=1),
+    ])
+    configs = [
+        ("empty", ReportConfig()),
+        ("subset", ReportConfig(mappings=[
+            ChannelMapping(1, net="RAIL_A/0", site="SITE0", channel="RAIL_A", selected=True, confirmed=True),
+            ChannelMapping(2, net="RAIL_B/0", site="SITE0", channel="RAIL_B", selected=False, confirmed=True),
+        ])),
+        ("unmatched-net", ReportConfig(mappings=[
+            ChannelMapping(1, net="RAIL_A", site="SITE0", channel="RAIL_A", selected=True, confirmed=True),
+        ])),
+    ]
+    legends = []
+    original = render.FigureCanvasAgg.print_png
+
+    def capture(canvas, filename, *args, **kwargs):
+        legends.append([text.get_text() for legend in canvas.figure.legends for text in legend.get_texts()])
+        return original(canvas, filename, *args, **kwargs)
+
+    monkeypatch.setattr(render.FigureCanvasAgg, "print_png", capture)
+    for label, config in configs:
+        path = tmp_path / f"placement-{side.lower()}-{label}.png"
+        render.render_placement(spd, config, side, path)
+        with Image.open(path) as image:
+            if label == "empty":
+                expected_pixels = image.convert("RGBA").tobytes()
+                expected_size = image.size
+            else:
+                assert image.size == expected_size
+                assert image.convert("RGBA").tobytes() == expected_pixels
+    assert legends == [["100nF", "1uF", "4.7uF"]] * len(configs)
+
+
 def test_alias_placement_selection_and_invalid_side(tmp_path):
     config = ReportConfig(mappings=[ChannelMapping(site="0", channel="VDD", net="alias")])
     spd = SpdData("synthetic.spd", {}, aliases={"alias": ["VDD"]},

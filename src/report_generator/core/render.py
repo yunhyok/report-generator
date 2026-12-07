@@ -30,20 +30,8 @@ PLACEMENT_SIDES = ("Top", "Bottom")
 rcParams["axes.unicode_minus"] = False
 
 
-def mapped_nets(spd: SpdData, config: ReportConfig):
-    nets = {m.net for m in config.mappings if m.selected and m.confirmed and m.net}
-    pending = list(nets)
-    grounds = set(spd.ground_nets) | set(config.settings.ground_nets)
-    while pending:
-        for alias in spd.aliases.get(pending.pop(), []):
-            if alias not in nets and alias not in grounds:
-                nets.add(alias)
-                pending.append(alias)
-    return nets
-
-
 def placement_components(spd: SpdData, config: ReportConfig, side: str):
-    """Select physical locations regardless of component activation status."""
+    """Select physical locations regardless of channel selection or component status."""
     return [c for c in spd.components if any(p.side == side for p in c.pads) or
             (c.side.capitalize() == side and c.x_mm is not None and c.y_mm is not None and
              np.isfinite(c.x_mm) and np.isfinite(c.y_mm))]
@@ -127,11 +115,8 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
     side = side.capitalize()
     if side not in PLACEMENT_SIDES:
         raise ValueError("배치도 면은 Top 또는 Bottom이어야 합니다.")
-    nets = mapped_nets(spd, config)
     components = placement_components(spd, config, side)
-    def highlighted(c):
-        return cap_included(c, config) and (not nets or bool(nets.intersection(c.nets)))
-    capacitances = {resolved_capacitance(c, spd, config) for c in components if highlighted(c)}
+    capacitances = {resolved_capacitance(c, spd, config) for c in components if cap_included(c, config)}
     known = sorted(v for v in capacitances if v is not None)
     palette = {value: next((color for nominal, color in CAP_COLORS.items() if np.isclose(value, nominal, rtol=1e-6, atol=0)),
                            COLORS[i % len(COLORS)]) for i, value in enumerate(known)}
@@ -145,7 +130,7 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
     seen_pads = set()
     bounds = []
     for c in components:
-        selected_cap = highlighted(c)
+        selected_cap = cap_included(c, config)
         value = resolved_capacitance(c, spd, config) if selected_cap else None
         color = palette.get(value, "#cf6bcc") if selected_cap else "#b8b8b8"
         x, y = c.x_mm, c.y_mm
