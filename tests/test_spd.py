@@ -271,3 +271,42 @@ Regular VendorShape proprietary=token
         cancelled = stage == "SPD 패드 분석"
     with pytest.raises(CancelledError):
         read_spd(path, progress=progress, cancel=lambda: cancelled)
+
+
+def test_double_stack_models_detected_from_name_and_comments_without_conflict(tmp_path):
+    path = tmp_path / "double-stack.spd"
+    path.write_text(""".PartialCkt CAP_100N_4U7F ExtNode = 1 2
+* Double-stack SPICE model
+* Property : C = 0.1[uF]
+* Property : C = 4.70e+00[uF]
+C1 1 2 100n
+C2 1 2 4.7u
+.EndPartialCkt
+.PartialCkt CAP_100N_1UF ExtNode = 1 2
+C1 1 2 100n
+.EndPartialCkt
+.PartialCkt CAP_4U7F_100N ExtNode = 1 2
+C1 1 2 100n
+.EndPartialCkt
+.Connect C1 CAP_100N_4U7F
+1 $Package.Node1::POWER
+2 $Package.Node2::GND
+.EndC
+.Connect C2 CAP_100N_1UF
+1 $Package.Node3::POWER
+2 $Package.Node4::GND
+.EndC
+.Connect C3 CAP_4U7F_100N
+1 $Package.Node5::POWER
+2 $Package.Node6::GND
+.EndC
+""", encoding="utf-8")
+    data = read_spd(path)
+    m4 = data.models["CAP_100N_4U7F"]
+    m1 = data.models["CAP_100N_1UF"]
+    m_rev = data.models["CAP_4U7F_100N"]
+    assert m4.double_stack and not m4.conflict and m4.capacitance_f == pytest.approx((1e-7, 4.7e-6))
+    assert m1.double_stack and not m1.conflict and m1.capacitance_f == pytest.approx((1e-7, 1e-6))
+    assert m_rev.double_stack and not m_rev.conflict and m_rev.capacitance_f == pytest.approx((4.7e-6, 1e-7))
+    assert any("Double Stack" in w and "하단 100nF / 상단 4.7uF" in w and "하단 4.7uF / 상단 100nF" in w for w in data.warnings)
+    assert not any("conflicting" in w or "disagree" in w for w in data.warnings)

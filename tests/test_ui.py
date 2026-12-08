@@ -1208,3 +1208,54 @@ def test_match_plot_channel_color_checkbox_roundtrips(window, monkeypatch, tmp_p
     window.open_project()
     assert window.match_plot_channel_color.isChecked()
     assert window.collect_config().settings.match_plot_channel_color
+
+
+def test_double_stack_load_notifies_popup_and_status_and_supports_override(window, monkeypatch, tmp_path):
+    popups = []
+    monkeypatch.setattr(QMessageBox, "information", lambda parent, title, text: popups.append((title, text)))
+    ds_model = SpiceModel("CAP_100N_4U7F", (1e-7, 4.7e-6), (1e-7, 4.7e-6), (1e-7, 4.7e-6), True, False,
+                          "* Property : C = 0.1[uF] / * Property : C = 4.70e+00[uF]", double_stack=True)
+    spd = SpdData("ds.spd", {"size": 10, "mtime_ns": 1}, models={"CAP_100N_4U7F": ds_model},
+                  components=[Component("C1", "CAP_100N_4U7F", ["VDD", "GND"], is_cap=True)],
+                  warnings=["Double Stack CAP 모델 1개를 자동 인식했습니다: CAP_100N_4U7F (하단 100nF / 상단 4.7uF)"])
+    window.action = "load"
+    window.on_finished((spd, None, [], []))
+    assert len(popups) == 1
+    assert "Double Stack" in popups[0][0] and "CAP_100N_4U7F" in popups[0][1] and "하단 100nF / 상단 4.7uF" in popups[0][1]
+    assert "Double Stack" in window.status.text() and "CAP_100N_4U7F" in window.status.text()
+    assert "Double Stack" in window.log.toPlainText()
+    assert window.model_table.item(0, 1).text() == "DS 100nF+4.7uF"
+    assert "하단 100nF / 상단 4.7uF" in window.model_table.item(0, 4).text()
+    assert window.component_table.item(0, 4).text() == "DS 100nF+4.7uF"
+
+    # 1-click bottom/top swap on model row
+    window.cap_tabs.setCurrentIndex(0)
+    window.model_table.selectRow(0)
+    seed_preview(window)
+    window.swap_double_stack()
+    assert window.config.model_overrides["CAP_100N_4U7F"] == pytest.approx((4.7e-6, 1e-7))
+    assert "하단 4.7uF / 상단 100nF" in window.model_table.item(0, 4).text()
+    assert window.component_table.item(0, 4).text() == "DS 4.7uF+100nF"
+    assert_preview_empty(window)
+
+    # Manual bottom + top override preserves order
+    window.model_table.item(0, 3).setText("1uF + 100nF")
+    assert window.config.model_overrides["CAP_100N_4U7F"] == pytest.approx((1e-6, 1e-7))
+    assert window.component_table.item(0, 4).text() == "DS 1uF+100nF"
+    assert "하단 1uF / 상단 100nF" in window.model_table.item(0, 4).text()
+
+    # Preview/export double-stack visibility option invalidates preview and roundtrips
+    assert window.show_double_stack.isChecked()
+    seed_preview(window)
+    window.show_double_stack.setChecked(False)
+    assert not window.collect_config().settings.show_double_stack
+    assert_preview_empty(window)
+    path = tmp_path / "ds-setting.report.json"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **kw: (str(path), ""))
+    assert window.save_project()
+    window.new_project()
+    assert window.show_double_stack.isChecked()
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **kw: (str(path), ""))
+    window.open_project()
+    assert not window.show_double_stack.isChecked()
+    assert not window.collect_config().settings.show_double_stack

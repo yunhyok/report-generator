@@ -7,6 +7,7 @@ import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
+from .capacitance import normalize_capacitance
 from .models import ChannelMapping, DcrRow, ReportConfig, ReportSettings, source_signature
 
 
@@ -18,6 +19,8 @@ def validate_config(config: ReportConfig) -> None:
         raise ValueError("채널 순위 사용 여부를 확인하세요.")
     if not isinstance(config.settings.match_plot_channel_color, bool):
         raise ValueError("개별 그래프 채널 글자색 일치 여부를 확인하세요.")
+    if not isinstance(config.settings.show_double_stack, bool):
+        raise ValueError("Double Stack 표시 여부를 확인하세요.")
     if not isinstance(config.dcr_source_path, str):
         raise ValueError("DCR 원본 파일 경로가 올바르지 않습니다.")
     if not isinstance(config.channel_settings_source_path, str):
@@ -26,8 +29,14 @@ def validate_config(config: ReportConfig) -> None:
         raise ValueError("접지망 이름을 확인하세요.")
     for overrides in (config.model_overrides, config.component_overrides):
         for key, value in overrides.items():
-            if not isinstance(key, str) or isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            if not isinstance(key, str):
                 raise ValueError("CAP 수정값은 0보다 큰 유한한 용량이어야 합니다.")
+            try:
+                if value is None:
+                    raise ValueError
+                normalize_capacitance(value)
+            except ValueError as exc:
+                raise ValueError("CAP 수정값은 0보다 큰 유한한 용량이어야 합니다.") from exc
     for excluded in (config.excluded_cap_models, config.excluded_cap_components):
         if not isinstance(excluded, list) or any(not isinstance(name, str) or not name.strip() for name in excluded):
             raise ValueError("CAP 제외 목록은 비어 있지 않은 모델명 또는 RefDes의 목록이어야 합니다.")
@@ -74,8 +83,8 @@ def load_project(path: str | Path) -> tuple[ReportConfig, dict[str, str], dict, 
         config = ReportConfig(
             settings=ReportSettings(**raw["settings"]),
             mappings=[ChannelMapping(**v) for v in raw["mappings"]],
-            model_overrides=raw.get("model_overrides", {}),
-            component_overrides=raw.get("component_overrides", {}),
+            model_overrides={k: tuple(v) if isinstance(v, list) else v for k, v in raw.get("model_overrides", {}).items()},
+            component_overrides={k: tuple(v) if isinstance(v, list) else v for k, v in raw.get("component_overrides", {}).items()},
             excluded_cap_models=raw.get("excluded_cap_models", []),
             excluded_cap_components=raw.get("excluded_cap_components", []),
             dcr=[DcrRow(**v) for v in raw.get("dcr", [])],

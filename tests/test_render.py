@@ -415,6 +415,47 @@ def test_placement_colors_all_populated_caps_regardless_of_channel_activation(tm
     assert legends == [["100nF", "1uF", "4.7uF"]] * len(configs)
 
 
+def test_double_stack_separate_legend_category_and_compact_legend_spacing(tmp_path, monkeypatch):
+    spd = SpdData("synthetic.spd", {}, models={
+        "CAP_100N": SpiceModel("CAP_100N", 100e-9, valid=True),
+        "CAP_1U": SpiceModel("CAP_1U", 1e-6, valid=True),
+        "CAP_100N_1UF": SpiceModel("CAP_100N_1UF", (100e-9, 1e-6), valid=True, double_stack=True),
+        "CAP_100N_4U7F": SpiceModel("CAP_100N_4U7F", (100e-9, 4.7e-6), valid=True, double_stack=True),
+    }, components=[
+        Component("C1", "CAP_100N", ["RAIL", "GND"], x_mm=0, y_mm=0, width_mm=1, height_mm=.5, is_cap=True),
+        Component("C2", "CAP_1U", ["RAIL", "GND"], x_mm=2, y_mm=0, width_mm=1, height_mm=.5, is_cap=True),
+        Component("C3", "CAP_100N_1UF", ["RAIL", "GND"], x_mm=0, y_mm=2, width_mm=1, height_mm=.5, is_cap=True),
+        Component("C4", "CAP_100N_4U7F", ["RAIL", "GND"], x_mm=2, y_mm=2, width_mm=1, height_mm=.5, is_cap=True),
+    ])
+    captured = {}
+    original = render._finish
+
+    def capture(figure, path):
+        canvas = render.FigureCanvasAgg(figure)
+        canvas.draw()
+        legend = figure.legends[0]
+        ax_box = figure.axes[0].get_position()
+        leg_box = legend.get_window_extent(canvas.get_renderer()).transformed(figure.transFigure.inverted())
+        captured["labels"] = [text.get_text() for text in legend.get_texts()]
+        captured["colors"] = [handle.get_color() for handle in legend.legend_handles]
+        captured["gap"] = ax_box.y0 - leg_box.y1
+        captured["bottom_margin"] = leg_box.y0
+        return original(figure, path)
+
+    monkeypatch.setattr(render, "_finish", capture)
+    render.render_placement(spd, ReportConfig(), "Top", tmp_path / "ds-placement.png")
+    assert captured["labels"] == ["100nF", "1uF", "DS 100nF+1uF", "DS 100nF+4.7uF"]
+    assert len(set(captured["colors"])) == 4
+    assert 0 <= captured["gap"] < 0.04
+    assert 0 < captured["bottom_margin"] < 0.05
+
+    hidden = ReportConfig()
+    hidden.settings.show_double_stack = False
+    render.render_placement(spd, hidden, "Top", tmp_path / "ds-hidden.png")
+    assert captured["labels"] == ["100nF", "1uF", "4.7uF"]
+    assert captured["colors"] == [render.CAP_COLORS[100e-9], render.CAP_COLORS[1e-6], render.CAP_COLORS[4.7e-6]]
+
+
 def test_alias_placement_selection_and_invalid_side(tmp_path):
     config = ReportConfig(mappings=[ChannelMapping(site="0", channel="VDD", net="alias")])
     spd = SpdData("synthetic.spd", {}, aliases={"alias": ["VDD"]},
@@ -574,7 +615,7 @@ def test_pale_cap_boundaries_survive_pad_overlays_and_excel_downsize(tmp_path, m
         assert pixels[y, x].mean() > 160
 
 
-@pytest.mark.parametrize("feature_width", [.29, .42, .55])
+@pytest.mark.parametrize("feature_width", [.27, .39, .50])
 @pytest.mark.parametrize("rotation", [0, 37])
 def test_two_to_four_pixel_cap_features_keep_fill_and_separators(
         tmp_path, monkeypatch, feature_width, rotation):

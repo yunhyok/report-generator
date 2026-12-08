@@ -16,6 +16,8 @@ def test_project_roundtrip_and_changed_source(tmp_path):
     config.settings.plot_line_width_pt = 3.5
     config.excluded_cap_models = ["SOCKET_4P"]
     config.excluded_cap_components = ["LGA1"]
+    config.model_overrides = {"CAP_DS": (4.7e-6, 1e-7)}
+    config.settings.show_double_stack = False
     save_project(project, config, {"spd": str(source)}, {"spd": source_signature(source)})
     restored, _, _, changed = load_project(project)
     assert restored == config and not changed

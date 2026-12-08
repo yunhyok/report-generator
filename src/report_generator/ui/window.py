@@ -410,10 +410,15 @@ class MainWindow(QMainWindow):
         tabs = QTabWidget()
         cap = QWidget()
         cap_layout = QVBoxLayout(cap)
-        label = QLabel("CAP 제외: 수량·용량 색상·범례에서 제외. 프로젝트 저장으로 보관.\n집계: Automatic·Enabled. 용량 수정: 100 nF, 4.7 uF · 빈칸: 자동.")
-        label.setToolTip("용량은 공칭 주석 → 모델 이름 순으로 판독합니다. 제외한 행은 편집 표에 남아 체크 해제로 복원할 수 있습니다.")
+        cap_header = QHBoxLayout()
+        label = QLabel("CAP 제외: 수량·용량 색상·범례에서 제외. 프로젝트 저장으로 보관.\n집계: Automatic·Enabled. 용량 수정: 100 nF, 4.7 uF, 하단 + 상단 (예: 100 nF + 4.7 uF) · 빈칸: 자동.")
+        label.setToolTip("용량은 공칭 주석 → 모델 이름 순으로 판독합니다. Double Stack은 앞이 하단(보드측), 뒤가 상단(추가 부착)입니다.")
         label.setWordWrap(True)
-        cap_layout.addWidget(label)
+        cap_header.addWidget(label, 1)
+        self.swap_ds_button = button("선택 행 상·하단 반전", self.swap_double_stack)
+        self.swap_ds_button.setToolTip("선택한 Double Stack CAP 행의 하단(보드측)·상단(추가 부착) 순서를 바꿉니다.")
+        cap_header.addWidget(self.swap_ds_button)
+        cap_layout.addLayout(cap_header)
         self.cap_tabs = QTabWidget()
         self.model_table = make_table(["모델", "이름에서 판독", "모델 주석에서 판독", "수정 용량", "근거·상태", "CAP 제외"])
         self.model_table.horizontalHeader().moveSection(5, 1)
@@ -477,6 +482,12 @@ class MainWindow(QMainWindow):
         row.addWidget(button("현재 그림 저장…", self.save_image))
         row.addStretch()
         layout.addLayout(row)
+        self.show_double_stack = QCheckBox("보고서에 Double Stack 표시 (해제 시 상단 부착 CAP 기준으로 기재)")
+        self.show_double_stack.setChecked(self.config.settings.show_double_stack)
+        self.show_double_stack.setAccessibleName("Double Stack 표시")
+        self.show_double_stack.setToolTip("체크하면 Double Stack CAP를 별도 분류로 표시합니다. 해제하면 Double Stack 표기를 생략하고 상단(추가 부착) CAP 용량으로 집계·배치도에 표시합니다.")
+        self.show_double_stack.toggled.connect(self.clear_preview)
+        layout.addWidget(self.show_double_stack)
         self.page_summary = QLabel("입력과 연결을 확인한 뒤 미리보기를 갱신하세요.")
         self.page_summary.setWordWrap(True)
         layout.addWidget(self.page_summary)
@@ -540,6 +551,7 @@ class MainWindow(QMainWindow):
             ground_nets=[n.strip() for n in self.ground_input.text().split(",") if n.strip()],
             use_priority=self.config.settings.use_priority, plot_line_width_pt=self.plot_line_width.value(),
             match_plot_channel_color=self.match_plot_channel_color.isChecked(),
+            show_double_stack=self.show_double_stack.isChecked(),
         )
         config.mappings = self.collect_mappings()
         if dcr is None:
@@ -743,7 +755,11 @@ class MainWindow(QMainWindow):
         models = [model for name, model in self.spd.models.items() if name in cap_models] if self.spd else []
         self.model_table.setRowCount(len(models))
         for row, model in enumerate(models):
-            values = (model.name, format_capacitance(model.name_capacitance_f) if model.name_capacitance_f is not None else "미확인", format_capacitance(model.comment_capacitance_f) if model.comment_capacitance_f is not None else "미확인", format_capacitance(self.config.model_overrides[model.name]) if model.name in self.config.model_overrides else "", ("충돌 · " if model.conflict else "") + (model.evidence if model.valid else "빈 모델 / 미지정"))
+            effective = self.config.model_overrides.get(model.name, model.capacitance_f)
+            ds_note = (f"Double Stack (하단 {format_capacitance(effective[0])} / 상단 {format_capacitance(effective[1])}) · "
+                       if isinstance(effective, tuple) else "")
+            status_prefix = ("충돌 · " if model.conflict else "") + ds_note
+            values = (model.name, format_capacitance(model.name_capacitance_f) if model.name_capacitance_f is not None else "미확인", format_capacitance(model.comment_capacitance_f) if model.comment_capacitance_f is not None else "미확인", format_capacitance(self.config.model_overrides[model.name]) if model.name in self.config.model_overrides else "", status_prefix + (model.evidence if model.valid else "빈 모델 / 미지정"))
             for col, value in enumerate(values):
                 self.model_table.setItem(row, col, text_item(value, col == 3))
             excluded = check_item(model.name in self.config.excluded_cap_models)
@@ -764,8 +780,11 @@ class MainWindow(QMainWindow):
         for row, component in enumerate(components[:500]):
             value = resolved_capacitance(component, self.spd, self.config)
             values = (component.refdes, component.model_name, component.status, ", ".join(component.nets), format_capacitance(value) if value is not None else "미확인", format_capacitance(self.config.component_overrides[component.refdes]) if component.refdes in self.config.component_overrides else "")
-            for col, value in enumerate(values):
-                self.component_table.setItem(row, col, text_item(value, col == 5))
+            for col, text in enumerate(values):
+                cell = text_item(text, col == 5)
+                if col == 4 and isinstance(value, tuple):
+                    cell.setToolTip(f"하단(보드측): {format_capacitance(value[0])} / 상단(추가 부착): {format_capacitance(value[1])}")
+                self.component_table.setItem(row, col, cell)
             parent_excluded = component.model_name in self.config.excluded_cap_models
             excluded = check_item(parent_excluded or component.refdes in self.config.excluded_cap_components)
             excluded.setToolTip("모델별 제외를 해제하면 개별 제외를 설정할 수 있습니다." if parent_excluded else "이 부품만 CAP 수량 집계·용량 색상·범례에서 제외합니다. 배치 위치는 일반 부품으로 표시합니다.")
@@ -774,17 +793,50 @@ class MainWindow(QMainWindow):
             self.component_table.setItem(row, 6, excluded)
         self.loading_table = False
 
+    def swap_double_stack(self):
+        if not self.spd:
+            return
+        from ..core.capacitance import format_capacitance, resolved_capacitance
+        changed = False
+        if self.cap_tabs.currentIndex() == 0:
+            for row in self.selected_rows(self.model_table):
+                name = self.model_table.item(row, 0).text()
+                model = self.spd.models.get(name)
+                current = self.config.model_overrides.get(name, model.capacitance_f if model else None)
+                if isinstance(current, tuple):
+                    self.config.model_overrides[name] = (current[1], current[0])
+                    changed = True
+        else:
+            by_refdes = {c.refdes: c for c in self.spd.components}
+            for row in self.selected_rows(self.component_table):
+                refdes = self.component_table.item(row, 0).text()
+                component = by_refdes.get(refdes)
+                current = resolved_capacitance(component, self.spd, self.config) if component else None
+                if isinstance(current, tuple):
+                    self.config.component_overrides[refdes] = (current[1], current[0])
+                    changed = True
+        if not changed:
+            self.error("Double Stack CAP 행을 선택한 뒤 상·하단 반전을 실행하세요.")
+            return
+        self.fill_caps()
+        self.clear_preview()
+
     def update_cap_override(self, table, item, expected_column, overrides):
         if self.loading_table or item.column() != expected_column:
             return False
-        from ..core.capacitance import parse_capacitance
+        from ..core.capacitance import parse_capacitances
         key = table.item(item.row(), 0).text()
         try:
-            if item.text().strip():
-                value = parse_capacitance(item.text())
-                if value is None or value <= 0:
-                    raise ValueError("100 nF 또는 4.7 uF처럼 양수 용량과 단위를 입력하세요.")
-                overrides[key] = value
+            text = item.text().strip()
+            if text:
+                is_pair_syntax = "+" in text or "ds" in text.casefold()
+                values = parse_capacitances(text, distinct=not is_pair_syntax)
+                if len(values) == 1:
+                    overrides[key] = values[0]
+                elif len(values) == 2:
+                    overrides[key] = (values[0], values[1])
+                else:
+                    raise ValueError("100 nF, 4.7 uF 또는 하단 + 상단(예: 100 nF + 4.7 uF) 형식으로 입력하세요.")
             else:
                 overrides.pop(key, None)
             return True
@@ -807,9 +859,19 @@ class MainWindow(QMainWindow):
             self.fill_components()
             self.clear_preview()
             return
-        self.update_cap_override(self.model_table, item, 3, self.config.model_overrides)
-        if not self.loading_table:
-            self.fill_components()
+        if not self.update_cap_override(self.model_table, item, 3, self.config.model_overrides):
+            return
+        from ..core.capacitance import format_capacitance
+        name = self.model_table.item(item.row(), 0).text()
+        model = self.spd.models.get(name) if self.spd else None
+        if model is not None:
+            effective = self.config.model_overrides.get(name, model.capacitance_f)
+            ds_note = (f"Double Stack (하단 {format_capacitance(effective[0])} / 상단 {format_capacitance(effective[1])}) · "
+                       if isinstance(effective, tuple) else "")
+            status_prefix = ("충돌 · " if model.conflict else "") + ds_note
+            with QSignalBlocker(self.model_table):
+                self.model_table.item(item.row(), 4).setText(status_prefix + (model.evidence if model.valid else "빈 모델 / 미지정"))
+        self.fill_components()
 
     def component_edited(self, item):
         if self.loading_table:
@@ -832,7 +894,9 @@ class MainWindow(QMainWindow):
         component = next(c for c in self.spd.components if c.refdes == refdes)
         value = resolved_capacitance(component, self.spd, self.config)
         with QSignalBlocker(self.component_table):
-            self.component_table.item(row, 4).setText(format_capacitance(value) if value is not None else "미확인")
+            cell = self.component_table.item(row, 4)
+            cell.setText(format_capacitance(value) if value is not None else "미확인")
+            cell.setToolTip(f"하단(보드측): {format_capacitance(value[0])} / 상단(추가 부착): {format_capacitance(value[1])}" if isinstance(value, tuple) else "")
 
     def sort_dcr_table(self, table):
         header = table.verticalHeader()
@@ -1019,8 +1083,35 @@ class MainWindow(QMainWindow):
             for warning in errors + (self.spd.warnings if self.spd else []) + (self.ts.warnings if self.ts else []):
                 self.log.appendPlainText(warning)
             self.tabs.setCurrentIndex(1)
-            self.status.setText("일부 입력을 읽지 못했습니다. 아래 로그에서 실패한 파일을 확인하세요."
-                                if errors else "파일을 읽었습니다. 사용할 포트와 채널 연결을 확인하세요.")
+            ds_models = []
+            if self.spd:
+                counts = {}
+                for comp in self.spd.components:
+                    if comp.is_cap:
+                        counts[comp.model_name] = counts.get(comp.model_name, 0) + 1
+                ds_models = [(self.spd.models[name], counts[name]) for name in sorted(counts)
+                             if (m := self.spd.models.get(name)) and m.double_stack]
+            if errors:
+                note = f" · Double Stack CAP {len(ds_models)}개 모델 인식" if ds_models else ""
+                self.status.setText(f"일부 입력을 읽지 못했습니다. 아래 로그에서 실패한 파일을 확인하세요.{note}")
+            elif ds_models:
+                self.status.setText(f"파일을 읽었습니다. Double Stack CAP {len(ds_models)}개 모델을 자동 인식했습니다: " +
+                                    ", ".join(model.name for model, _ in ds_models))
+            else:
+                self.status.setText("파일을 읽었습니다. 사용할 포트와 채널 연결을 확인하세요.")
+            if ds_models and before[0] != after[0]:
+                from ..core.capacitance import format_capacitance
+                lines = "\n".join(
+                    f"• {model.name} → {format_capacitance(model.capacitance_f)} "
+                    f"(하단 {format_capacitance(model.capacitance_f[0])} / 상단 {format_capacitance(model.capacitance_f[1])}, {count:,}개)"
+                    for model, count in ds_models
+                )
+                QMessageBox.information(
+                    self, "Double Stack CAP 인식",
+                    f"두 가지 용량이 혼재된 Double Stack CAP 모델 {len(ds_models)}개를 자동 인식했습니다.\n\n{lines}\n\n"
+                    "하단(보드측)·상단(추가 부착) 구분은 '3 CAP·DCR' 탭에서 확인하거나 수정·반전할 수 있으며,\n"
+                    "보고서 기재 여부는 '4 미리보기·출력' 탭에서 선택할 수 있습니다.",
+                )
         else:
             if self.action == "preview":
                 report, self.preview_images = result
@@ -1095,6 +1186,7 @@ class MainWindow(QMainWindow):
         self.ground_input.setText(", ".join(settings.ground_nets))
         self.plot_line_width.setValue(settings.plot_line_width_pt)
         self.match_plot_channel_color.setChecked(settings.match_plot_channel_color)
+        self.show_double_stack.setChecked(settings.show_double_stack)
         self.mirror.setChecked(settings.bottom_mirror)
         self.update_priority_status()
 

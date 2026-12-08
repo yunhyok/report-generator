@@ -1,5 +1,5 @@
 from report_generator.core.capacitance import (
-    component_active, format_capacitance, parse_capacitance,
+    component_active, format_capacitance, parse_capacitance, parse_capacitances,
     resolved_capacitance, summarize_caps,
 )
 from report_generator.core.models import ChannelMapping, Component, ReportConfig, SpiceModel, SpdData
@@ -73,3 +73,32 @@ def test_automatic_unknown_capacity_and_disabled_override_preserve_net_mapping()
     rows = summarize_caps(spd, config)
     assert {row["capacitance_f"]: row["count"] for row in rows} == {None: 2, 2.2e-6: 1}
     assert {refdes for row in rows for refdes in row["refdes"]} == {"C2", "C3", "C4"}
+
+
+def test_double_stack_parsing_formatting_and_separate_summary():
+    assert parse_capacitances("CAP_100N_4U7F") == pytest.approx((1e-7, 4.7e-6))
+    assert parse_capacitances("CAP_4U7F_100N") == pytest.approx((4.7e-6, 1e-7))
+    assert parse_capacitances("CAP_100N_1UF") == pytest.approx((1e-7, 1e-6))
+    assert parse_capacitances("CAP_2012-2U_2U") == pytest.approx((2e-6,))
+    assert parse_capacitance("4U7F") == pytest.approx(4.7e-6)
+    assert format_capacitance((1e-7, 4.7e-6)) == "DS 100nF+4.7uF"
+    assert format_capacitance((4.7e-6, 1e-7)) == "DS 4.7uF+100nF"
+    spd = SpdData("synthetic", {}, models={
+        "CAP_100N": SpiceModel("CAP_100N", 1e-7, valid=True),
+        "CAP_1U": SpiceModel("CAP_1U", 1e-6, valid=True),
+        "CAP_100N_1UF": SpiceModel("CAP_100N_1UF", (1e-7, 1e-6), valid=True, double_stack=True),
+        "CAP_4U7F_100N": SpiceModel("CAP_4U7F_100N", (4.7e-6, 1e-7), valid=True, double_stack=True),
+    }, components=[
+        Component("C1", "CAP_100N", ["VDD", "GND"], is_cap=True),
+        Component("C2", "CAP_1U", ["VDD", "GND"], is_cap=True),
+        Component("C3", "CAP_100N_1UF", ["VDD", "GND"], is_cap=True),
+        Component("C4", "CAP_4U7F_100N", ["VDD", "GND"], is_cap=True),
+    ])
+    config = ReportConfig(mappings=[ChannelMapping(net="VDD", site="SITE0", channel="VDD")])
+    rows = summarize_caps(spd, config)
+    assert {(row["label"], row["count"]) for row in rows} == {
+        ("100nF", 1), ("1uF", 1), ("DS 100nF+1uF", 1), ("DS 4.7uF+100nF", 1),
+    }
+    config.settings.show_double_stack = False
+    collapsed = summarize_caps(spd, config)
+    assert {(row["label"], row["count"]) for row in collapsed} == {("100nF", 2), ("1uF", 2)}

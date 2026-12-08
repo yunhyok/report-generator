@@ -18,7 +18,7 @@ from openpyxl.worksheet.views import Selection
 
 from .models import ReportConfig, ReportResult, SpdData, TouchstoneData, checkpoint
 from .render import PLACEMENT_SIDES, group_plot_colors, render_group_plot, render_placement
-from .capacitance import summarize_caps
+from .capacitance import capacitance_sort_key, summarize_caps
 from .mapping import channel_sections as _sections, group_title, plot_group, priority_value
 from .dcr import dcr_channel_order
 from .touchstone import interpolate_impedance, pi_display_units, plot_frequency_bounds, plot_impedance
@@ -501,7 +501,7 @@ def _write_dcr(ws, rows, config, *, channel_keys=None):
 def _write_caps(ws, rows, spd, config, *, channel_keys=None):
     sites = list(dict.fromkeys(row["site"] for row in rows))
     channels = list(dict.fromkeys(row["channel"] for row in rows))
-    values = sorted({row["capacitance_f"] for row in rows}, key=lambda value: (value is None, value or 0))
+    values = sorted({row["capacitance_f"] for row in rows}, key=capacitance_sort_key)
     labels = {row["capacitance_f"]: row["label"] for row in rows}
     lookup = {(r["channel"], r["site"], r["capacitance_f"]): r["count"] for r in rows}
     mapped = {(m.channel, m.site) for m in _mappings(config)}

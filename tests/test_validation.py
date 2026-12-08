@@ -191,6 +191,46 @@ C1 1 2 1u
     assert {key[2] for key in values["CAP"]} == {"1e-07F", "1e-06F"}
 
 
+def test_double_stack_cap_table_validates_separately_from_single_caps(tmp_path):
+    path, spd, _ = project(tmp_path)
+    spd.write_text(spd.read_text() + """\n.PartialCkt CAP_100N_4U7F ExtNode = 1 2
+* Double-stack SPICE model
+* Property : C = 0.1[uF]
+* Property : C = 4.70e+00[uF]
+C1 1 2 100n
+C2 1 2 4.7u
+.EndPartialCkt
+.Connect C2 CAP_100N_4U7F
+1 $Package.Node3::SITE0-POWER
+2 $Package.Node4::GND
+.EndC
+""")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["signatures"]["spd"] = source_signature(spd)
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    output = tmp_path / "ds-caps.xlsx"
+    audit = validate_project(path, output)
+    assert audit["status"] == "passed"
+    assert audit["production_checks"]["CAP"]["matches"] == 2
+    values, _ = inspect_workbook(output)
+    assert {key[2] for key in values["CAP"]} == {"1e-07F", "DS:1e-07F+4.7e-06F"}
+    wb = load_workbook(output, data_only=True)
+    try:
+        headers = [cell.value for row in wb["CAP_수량"].iter_rows() for cell in row if isinstance(cell.value, str)]
+        assert "100nF" in headers and "DS 100nF+4.7uF" in headers
+        assert headers.index("100nF") < headers.index("DS 100nF+4.7uF")
+    finally:
+        wb.close()
+    raw["config"]["settings"]["show_double_stack"] = False
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    hidden_output = tmp_path / "ds-hidden-caps.xlsx"
+    hidden_audit = validate_project(path, hidden_output)
+    assert hidden_audit["status"] == "passed"
+    assert hidden_audit["production_checks"]["CAP"]["matches"] == 2
+    hidden_values, _ = inspect_workbook(hidden_output)
+    assert {key[2] for key in hidden_values["CAP"]} == {"1e-07F", "4.7e-06F"}
+
+
 def test_six_channel_nine_site_pi_checks_every_row_band(tmp_path):
     from report_generator.core.report import FREQUENCIES
     ts = tmp_path / "wide.s54p"

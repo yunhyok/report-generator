@@ -38,12 +38,13 @@ class Port:
 @dataclass
 class SpiceModel:
     name: str
-    capacitance_f: float | None = None
-    name_capacitance_f: float | None = None
-    comment_capacitance_f: float | None = None
+    capacitance_f: float | tuple[float, float] | None = None
+    name_capacitance_f: float | tuple[float, float] | None = None
+    comment_capacitance_f: float | tuple[float, float] | None = None
     valid: bool = False
     conflict: bool = False
     evidence: str = ""
+    double_stack: bool = False
 
 
 @dataclass
@@ -143,14 +144,15 @@ class ReportSettings:
     use_priority: bool = False
     plot_line_width_pt: float = 1.0
     match_plot_channel_color: bool = False
+    show_double_stack: bool = True
 
 
 @dataclass
 class ReportConfig:
     settings: ReportSettings = field(default_factory=ReportSettings)
     mappings: list[ChannelMapping] = field(default_factory=list)
-    model_overrides: dict[str, float] = field(default_factory=dict)
-    component_overrides: dict[str, float] = field(default_factory=dict)
+    model_overrides: dict[str, float | tuple[float, float]] = field(default_factory=dict)
+    component_overrides: dict[str, float | tuple[float, float]] = field(default_factory=dict)
     dcr: list[DcrRow] = field(default_factory=list)
     dcr_source_path: str = ""
     channel_settings_source_path: str = ""

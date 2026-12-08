@@ -4,7 +4,7 @@ import math
 import re
 from pathlib import Path
 
-from .capacitance import parse_capacitance
+from .capacitance import capacitances_match, format_capacitance, parse_capacitance, parse_capacitances
 from .models import Component, PadShape, Port, SpiceModel, SpdData, SurfacePad, checkpoint, source_signature
 
 _PROPERTIES = re.compile(r'(\w+)\s*=\s*("[^"]*"|\S+)')
@@ -169,6 +169,9 @@ def _scan(path, signature, encoding, progress, cancel):
     model_resistors_only = True
     model_invalid = False
     model_header = False
+    model_property_caps: list[float] = []
+    model_description_caps: list[float] = []
+    model_double_stack_comment = False
     connection = None
     port = None
     terminal = ""
@@ -260,23 +263,48 @@ def _scan(path, signature, encoding, progress, cancel):
                     if text.lower().startswith(".endpartialckt"):
                         model.valid = model_elements > 0 and not model_invalid
                         named_cap = re.match(r"(?:CAP(?:ACITOR)?(?:[_-]|$)|C\d)", model.name, re.I)
-                        model.capacitance_f = model.comment_capacitance_f or (model.name_capacitance_f if not model_resistors_only or model_elements == 0 or named_cap else None)
-                        model.conflict = model.conflict or bool(model.comment_capacitance_f and model.name_capacitance_f and not math.isclose(model.comment_capacitance_f, model.name_capacitance_f, rel_tol=1e-6))
-                        if model.conflict:
+                        raw_comments = model_property_caps or model_description_caps
+                        distinct_comments: list[float] = []
+                        for val in raw_comments:
+                            if not any(math.isclose(val, existing, rel_tol=1e-6) for existing in distinct_comments):
+                                distinct_comments.append(val)
+                        if model_double_stack_comment and len(raw_comments) == 2:
+                            model.comment_capacitance_f = (raw_comments[0], raw_comments[1])
+                        elif isinstance(model.name_capacitance_f, tuple) and len(distinct_comments) == 2:
+                            model.comment_capacitance_f = (distinct_comments[0], distinct_comments[1])
+                        elif len(distinct_comments) > 1:
+                            model.comment_capacitance_f = raw_comments[-1]
+                            model.conflict = True
+                            data.warnings.append("A model has conflicting nominal capacitance comments.")
+                        elif distinct_comments:
+                            model.comment_capacitance_f = distinct_comments[0]
+                        allow_name = not model_resistors_only or model_elements == 0 or bool(named_cap)
+                        if isinstance(model.comment_capacitance_f, tuple):
+                            model.capacitance_f = model.comment_capacitance_f
+                        elif allow_name and isinstance(model.name_capacitance_f, tuple):
+                            model.capacitance_f = model.name_capacitance_f
+                        else:
+                            model.capacitance_f = (model.comment_capacitance_f if model.comment_capacitance_f is not None
+                                                   else (model.name_capacitance_f if allow_name else None))
+                        model.double_stack = isinstance(model.capacitance_f, tuple)
+                        if (model.comment_capacitance_f is not None and model.name_capacitance_f is not None
+                                and not capacitances_match(model.comment_capacitance_f, model.name_capacitance_f)):
+                            model.conflict = True
                             data.warnings.append("A model name and its nominal capacitance comment disagree; review model evidence.")
                         section = ""
                     elif text.startswith("*"):
+                        if re.search(r"\bdouble[- ]?stack\b", text, re.I):
+                            model_double_stack_comment = True
                         if re.search(r"\bProperty\s*:\s*C\s*=", text, re.I):
                             value = parse_capacitance(text.split("=", 1)[1])
                             if value is not None:
-                                if model.comment_capacitance_f is not None and not math.isclose(model.comment_capacitance_f, value, rel_tol=1e-6):
-                                    model.conflict = True
-                                    data.warnings.append("A model has conflicting nominal capacitance comments.")
-                                model.comment_capacitance_f = value
+                                model_property_caps.append(value)
+                                model.evidence = f"{model.evidence} / {text}" if model.evidence and len(model_property_caps) > 1 else text
+                        elif not model_property_caps and re.search(r"\bDescription\s*:", text, re.I):
+                            value = parse_capacitance(text.split(":", 1)[1])
+                            if value is not None:
+                                model_description_caps.append(value)
                                 model.evidence = text
-                        elif model.comment_capacitance_f is None and re.search(r"\bDescription\s*:", text, re.I):
-                            model.comment_capacitance_f = parse_capacitance(text.split(":", 1)[1])
-                            model.evidence = text
                     elif text and not (text.startswith("+") and model_header):
                         model_header = False
                         tokens = text.split()
@@ -365,10 +393,13 @@ def _scan(path, signature, encoding, progress, cancel):
                     name = text.split(" ExtNode", 1)[0].split(None, 1)[1]
                     if name in data.models:
                         raise ValueError("Duplicate SPD model definition.")
-                    model = SpiceModel(name, name_capacitance_f=parse_capacitance(name))
+                    name_values = parse_capacitances(name)
+                    name_cap = (name_values[0], name_values[1]) if len(name_values) == 2 else (name_values[0] if name_values else None)
+                    model = SpiceModel(name, name_capacitance_f=name_cap)
                     data.models[name] = model
                     model_elements, model_invalid, model_header = 0, False, True
                     model_resistors_only = True
+                    model_property_caps, model_description_caps, model_double_stack_comment = [], [], False
                     section = "model"
                 elif text.startswith(".Connect "):
                     if len(tokens) < 3 or tokens[1] in components:
@@ -427,6 +458,13 @@ def _scan(path, signature, encoding, progress, cancel):
     data.warnings.append("보드 외곽선 정보가 없어 부품 좌표와 크기로 배치도를 표시합니다.")
     if any(c.is_cap and c.status == "Unknown" for c in data.components):
         data.warnings.append("Components with unknown activation flags are excluded from active capacitor counts.")
+    ds_models = sorted({c.model_name for c in data.components if c.is_cap and (m := data.models.get(c.model_name)) and m.double_stack})
+    if ds_models:
+        details = ", ".join(
+            f"{name} (하단 {format_capacitance(data.models[name].capacitance_f[0])} / 상단 {format_capacitance(data.models[name].capacitance_f[1])})"
+            for name in ds_models
+        )
+        data.warnings.append(f"Double Stack CAP 모델 {len(ds_models)}개를 자동 인식했습니다: {details}")
     if progress:
         progress("SPD 분석 완료", signature["size"], signature["size"])
     return data

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>SPD Report Generator 0.1.25 · 사용 설명서</title>
+<title>SPD Report Generator 0.1.26 · 사용 설명서</title>
 <style>
 body { background-color: #202226; color: #eceef1; font-family: "Malgun Gothic", "Segoe UI", sans-serif; font-size: 11pt; margin: 18px; }
 p, li { line-height: 145%; }
@@ -51,7 +51,7 @@ section { margin-bottom: 24px; }
 <a name="top"></a>
 <a class="skip" href="#quickstart">본문으로 건너뛰기</a>
 <header>
-<p class="eyebrow">SPD REPORT GENERATOR · v0.1.25</p>
+<p class="eyebrow">SPD REPORT GENERATOR · v0.1.26</p>
 <h1>입력 파일에서 Excel 보고서까지</h1>
 <p>SPD의 부품·모델·배치, Touchstone의 임피던스, 직접 입력한 DCR을 조합해 보고서를 만듭니다. <strong>파일 처리는 이 PC에서 이루어지며 클라우드 업로드나 계정 연결이 필요하지 않습니다.</strong></p>
 <p class="muted">프로그램에서 <b>Help → 사용 설명서</b> 또는 <kbd>F1</kbd>로 이 문서를 엽니다. 프로그램 안의 전용 창에서 인터넷 없이 읽습니다. 목차·본문 링크와 뒤로·앞으로·목차 버튼으로 이동할 수 있습니다. 시작 메뉴의 Help도 같은 전용 창을 엽니다.</p>
@@ -77,7 +77,7 @@ section { margin-bottom: 24px; }
 <a name="quickstart"></a>
 <h2>1. 처음 실행하기</h2>
 <ol>
-<li>Windows x64용 <code>SPD-Report-Generator-v0.1.25-Setup-x64.exe</code>를 실행해 설치합니다. 설치에는 관리자 권한이 필요합니다. 기본 경로는 <code>C:\Program Files\SPD Report Generator</code>이며, 설치 화면에서 다른 드라이브나 폴더를 선택할 수 있습니다. 바탕 화면 바로가지는 설치 중 선택할 수 있습니다.</li>
+<li>Windows x64용 <code>SPD-Report-Generator-v0.1.26-Setup-x64.exe</code>를 실행해 설치합니다. 설치에는 관리자 권한이 필요합니다. 기본 경로는 <code>C:\Program Files\SPD Report Generator</code>이며, 설치 화면에서 다른 드라이브나 폴더를 선택할 수 있습니다. 바탕 화면 바로가지는 설치 중 선택할 수 있습니다.</li>
 <li>시작 메뉴에서 <b>SPD Report Generator</b>를 엽니다. 같은 메뉴의 <b>Help</b>로 이 설명서를 바로 열 수 있습니다.</li>
 <li><b>1 입력</b>에서 필요한 SPD·Touchstone 파일을 고르고 <b>파일 읽기</b>를 누릅니다. 제목, 제품명, 작성일 등을 입력합니다.</li>
 <li><b>2 채널·그룹</b>에서 사용할 행을 고르고 Net·사이트·채널·SPD 포트를 확인합니다. 모호한 연결을 해결한 뒤 <b>확인</b>에 체크합니다.</li>
@@ -183,7 +183,7 @@ section { margin-bottom: 24px; }
 </ol>
 <p>예를 들어 이름은 <code>CAP_220N</code>인데 명목 주석은 <code>2.2[uF]</code>이면 두 근거와 충돌을 표시합니다. 자동값은 주석을 우선하며, 실제 의도를 확인한 뒤 <code>220 nF</code> 또는 <code>2.2 uF</code>처럼 수정합니다. 수정 칸을 비우면 그 단계의 수정값만 지워지고 다음 순서의 값이 적용됩니다.</p>
 <p><b>부품별 수정</b>은 검색 결과 중 최대 500개를 표시합니다. RefDes 또는 모델로 검색해 대상을 좁히세요.</p>
-<p><b>모델별 일괄 수정</b>에는 실제 CAP 부품에 할당된 모델만 표시합니다. 개별 용량을 수정하면 <b>현재 용량</b> 열에도 바로 반영됩니다. 보고서의 CAP 수량 표는 작은 용량부터 정렬하며 미확인 항목은 마지막에 표시합니다.</p>
+<p><b>모델별 일괄 수정</b>에는 실제 CAP 부품에 할당된 모델만 표시합니다. 개별 용량을 수정하면 <b>현재 용량</b> 열에도 바로 반영됩니다. <code>CAP_100N_4U7F</code>처럼 두 가지 용량이 혼재된 모델은 먼저 나오는 값을 <b>하단(보드측)</b>, 뒤에 나오는 값을 <b>상단(추가 부착)</b>으로 Double Stack(<code>DS 100nF+4.7uF</code>) 자동 인식해 파일 읽기 시 팝업과 상태창으로 알립니다. 수정 칸에는 <code>하단 + 상단</code>(예: <code>100 nF + 4.7 uF</code>) 순서로 직접 입력하거나 <b>선택 행 상·하단 반전</b> 버튼으로 순서를 바꿀 수 있습니다. 보고서의 CAP 수량 표는 일반 CAP(작은 용량순) → Double Stack CAP → 미확인 순으로 표시합니다.</p>
 <h3>CAP로 잘못 인식된 항목 제외</h3>
 <p>모델 이름의 <code>4P</code>처럼 용량과 같은 표기가 있으면 일반 부품도 CAP로 판독될 수 있습니다. 이런 항목은 <b>CAP 제외</b>를 체크할 것. 모델별 표에서는 해당 모델의 모든 부품, 부품별 표에서는 해당 RefDes만 제외.</p>
 <p>제외 항목은 <b>CAP 수량 표·용량 색상·용량 범례에 반영하지 않음</b>. 배치도에는 일반 부품으로 표시. 수정 용량이 있어도 제외가 우선. 모델 전체를 제외한 경우 모델별 표에서 해제할 것. 개별 제외 설정은 그대로 유지.</p>
@@ -224,7 +224,7 @@ section { margin-bottom: 24px; }
 <section>
 <a name="output"></a>
 <h2>6. 미리보기와 Excel·PNG 저장</h2>
-<p><b>미리보기 갱신</b>은 현재 설정으로 표와 그림을 다시 만듭니다. 설정을 바꿨다면 다시 갱신하세요. 선택 목록에서 <b>그림 · …</b> 또는 <b>표 · …</b>를 고릅니다. 표 미리보기는 앞 40행·최대 40열이며, 전체 데이터는 저장한 Excel에서 확인합니다.</p>
+<p><b>미리보기 갱신</b>은 현재 설정으로 표와 그림을 다시 만듭니다. 설정을 바꿨다면 다시 갱신하세요. <b>보고서에 Double Stack 표시</b>를 해제하면 보고서(<code>CAP_수량</code>·<code>CAP_배치도면</code>)에 Double Stack 여부를 기재하지 않고 상단(추가 부착) CAP 용량으로 분류합니다. 선택 목록에서 <b>그림 · …</b> 또는 <b>표 · …</b>를 고릅니다. 표 미리보기는 앞 40행·최대 40열이며, 전체 데이터는 저장한 Excel에서 확인합니다.</p>
 <p>새 입력을 읽거나 다른 프로젝트를 열면 이전 미리보기를 비웁니다. 현재 입력의 결과는 <b>미리보기 갱신</b>으로 다시 만드세요.</p>
 <p>임피던스 곡선은 모두 실선이며 색으로 구분합니다. <b>1 입력 → 보고서 정보 → 그래프 선 굵기</b>에서 1.0~5.0 pt를 선택하세요. 화살표는 0.5 pt씩 조절하며 소수 첫째 자리까지 직접 입력할 수 있습니다. 기본값은 1.0 pt입니다. 선택한 굵기는 미리보기·PNG·Excel에 적용되며 프로젝트와 함께 저장됩니다.</p>
 <p>Excel은 흰 셀 배경, 숨긴 격자선, 맑은 고딕과 얇은 검정 테두리를 사용합니다. 요약 시트의 제목은 A1, 표는 B4에서 시작합니다. 개별·그룹 상세 시트는 A1을 비우고 그래프를 B2, 수치 표를 P4에 배치하며 <b>틀 고정은 사용하지 않습니다.</b> 표는 기본 11pt, CAP 채널명은 사이트가 많은 표에서 12pt입니다. 100MHz 수치는 PI 주파수 표에서 굵게 표시합니다.</p>
@@ -323,6 +323,6 @@ section { margin-bottom: 24px; }
 </section>
 </div>
 </main>
-<footer><p>SPD Report Generator v0.1.25 · Copyright © 2026 yunhyok · MIT License<br>사용한 라이브러리의 라이선스는 동봉된 <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>를 참고하세요.</p></footer>
+<footer><p>SPD Report Generator v0.1.26 · Copyright © 2026 yunhyok · MIT License<br>사용한 라이브러리의 라이선스는 동봉된 <a href="THIRD_PARTY_NOTICES.txt">THIRD_PARTY_NOTICES.txt</a>를 참고하세요.</p></footer>
 </body>
 </html>

@@ -20,7 +20,7 @@ for _variable in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
     os.environ.setdefault(_variable, "1")
 
 from . import __version__
-from .core.capacitance import parse_capacitance, summarize_caps
+from .core.capacitance import parse_capacitances, summarize_caps
 from .core.mapping import plot_group, validate_mappings
 from .core.models import CancelledError, checkpoint, source_signature
 from .core.project import load_project, validate_config
@@ -55,8 +55,10 @@ def _nominal(value):
     text = str(value or "")
     if "unknown" in text.casefold() or "미확인" in text:
         return "Unknown"
-    capacitance = parse_capacitance(text)
-    return f"{capacitance:.12g}F" if capacitance is not None else None
+    values = parse_capacitances(text, distinct=False)
+    if len(values) == 2 and ("ds" in text.casefold() or "+" in text):
+        return f"DS:{values[0]:.12g}F+{values[1]:.12g}F"
+    return f"{values[0]:.12g}F" if values else None
 
 
 def _put(records, key, cell, scale=1.):

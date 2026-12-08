@@ -15,7 +15,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter, NullFormatter
 
 from .models import ReportConfig, SpdData, TouchstoneData
-from .capacitance import cap_included, format_capacitance, resolved_capacitance
+from .capacitance import cap_included, capacitance_sort_key, format_capacitance, report_capacitance
 from .mapping import group_title, plot_group
 from .touchstone import pi_display_units, plot_frequency_bounds, plot_impedance
 
@@ -26,6 +26,7 @@ COLORS = ["#2474b5", "#d95f02", "#168653", "#9857aa", "#bc3143", "#876441",
           "#d85f9c", "#53747b", "#928500", "#16a1a5", "#6067ba", "#b87524"]
 CAP_COLORS = {100e-12: "#efcce8", 10e-9: "#83df91", 100e-9: "#b9e6f2",
               1e-6: "#ffff00", 4.7e-6: "#3767ff", 10e-6: "#ff0000"}
+DS_COLORS = ("#ff8c00", "#ff2e93", "#00e5ff", "#aaff00", "#ffb703", "#ff6b6b")
 PLACEMENT_SIDES = ("Top", "Bottom")
 PLACEMENT_DPI = 440
 rcParams["axes.unicode_minus"] = False
@@ -117,10 +118,12 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
     if side not in PLACEMENT_SIDES:
         raise ValueError("배치도 면은 Top 또는 Bottom이어야 합니다.")
     components = placement_components(spd, config, side)
-    capacitances = {resolved_capacitance(c, spd, config) for c in components if cap_included(c, config)}
-    known = sorted(v for v in capacitances if v is not None)
+    capacitances = {report_capacitance(c, spd, config) for c in components if cap_included(c, config)}
+    single = sorted((v for v in capacitances if isinstance(v, float)), key=capacitance_sort_key)
+    stacked = sorted((v for v in capacitances if isinstance(v, tuple)), key=capacitance_sort_key)
     palette = {value: next((color for nominal, color in CAP_COLORS.items() if np.isclose(value, nominal, rtol=1e-6, atol=0)),
-                           COLORS[i % len(COLORS)]) for i, value in enumerate(known)}
+                           COLORS[i % len(COLORS)]) for i, value in enumerate(single)}
+    palette.update({value: DS_COLORS[i % len(DS_COLORS)] for i, value in enumerate(stacked)})
     polygons = defaultdict(list)
     polygon_sizes = defaultdict(list)
     markers = defaultdict(list)
@@ -132,7 +135,7 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
     bounds = []
     for c in components:
         selected_cap = cap_included(c, config)
-        value = resolved_capacitance(c, spd, config) if selected_cap else None
+        value = report_capacitance(c, spd, config) if selected_cap else None
         color = palette.get(value, "#cf6bcc") if selected_cap else "#b8b8b8"
         x, y = c.x_mm, c.y_mm
         valid_position = c.side.capitalize() == side and x is not None and y is not None and np.isfinite(x) and np.isfinite(y)
@@ -234,7 +237,7 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
     if mirror:
         ax.invert_xaxis()
     ax.set_axis_off()
-    fig.text(.025, .97, f"{side.upper()}" + (" · mirrored" if mirror else ""),
+    fig.text(.025, .975, f"{side.upper()}" + (" · mirrored" if mirror else ""),
              fontproperties=FontProperties(family="Malgun Gothic", size=16), color="white", va="top")
     if not has_coordinates:
         fig.text(.5, .11 if outline_segments else .5, "No displayable component / pad coordinates",
@@ -248,12 +251,18 @@ def render_placement(spd: SpdData, config: ReportConfig, side: str,
         handles.append(Line2D([], [], color="#eeeeee", marker="x", linestyle="none", label="Unknown dimensions"))
     if fallback_bounds:
         handles.append(Line2D([], [], color="#999999", linestyle="dashed", label="Pin bounds"))
-    if handles:
-        fig.legend(handles=handles, loc="lower center", ncol=2 if width < 8 else 3,
-                   prop=FontProperties(family="Malgun Gothic", size=10),
-                   labelcolor="#eeeeee", frameon=False, bbox_to_anchor=(.5, .045))
-    fig.subplots_adjust(left=.015, right=.985, bottom=.18, top=.94)
+    ncol = 2 if width < 8 else 3
+    legend_rows = (len(handles) + ncol - 1) // ncol if handles else 0
+    bottom = .018 + (.032 * legend_rows + .016 if legend_rows else 0)
+    fig.subplots_adjust(left=.015, right=.985, bottom=bottom, top=.945)
     ax.apply_aspect()
+    if handles:
+        legend_top = max(.014 + .030 * legend_rows, ax.get_position().y0 - .008)
+        fig.legend(handles=handles, loc="upper center", ncol=ncol,
+                   prop=FontProperties(family="Malgun Gothic", size=10),
+                   labelcolor="#eeeeee", frameon=False,
+                   borderaxespad=0, borderpad=.15, handletextpad=.4, columnspacing=1.2,
+                   bbox_to_anchor=(.5, legend_top))
     points_per_mm = abs(ax.transData.get_matrix()[0, 0]) * 72 / fig.dpi
     for collection, maximum, sizes in cap_edges:
         collection.set_linewidths(np.minimum(maximum, np.asarray(sizes) * points_per_mm * .2))
