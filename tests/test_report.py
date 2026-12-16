@@ -151,6 +151,33 @@ def test_caps_active_override_and_placement(tmp_path):
     w.close()
 
 
+def test_spd_activation_filters_counts_but_not_placement(tmp_path):
+    from report_generator.core.render import placement_components
+    from report_generator.core.spd import read_spd
+
+    source = tmp_path / "mixed.spd"
+    flags = ["", " Usage = 0b1000", " Usage = 0b111000", "\n+ Usage = 0b111000 Checked = 1",
+             " usage=0b111000", "\n+ Usage = 0b1010"]
+    source.write_text(".PartialCkt CAP_100N ExtNode = 1 2\n.EndPartialCkt\n" + "".join(
+        f".Connect C{i} CAP_100N{flag}\n1 $Package.Node{i}A::VDD\n2 $Package.Node{i}B::GND\n.EndC\n"
+        f".Component C{i} {i}mm 0mm\n" for i, flag in enumerate(flags, 1)
+    ), encoding="utf-8")
+    spd = read_spd(source)
+    config = ReportConfig(mappings=[ChannelMapping(site="0", channel="VDD", net="VDD")])
+    result = build_report(config, spd, None, tmp_path / "mixed.xlsx")
+    book = openpyxl.load_workbook(result.path)
+    try:
+        assert book["CAP_수량"]["C6"].value == 2
+        assert "Enabled / Automatic" in book["CAP_수량"]["A2"].value
+        assert len(book["CAP_배치도면"]._images) == 2
+    finally:
+        book.close()
+    assert [c.status for c in spd.components] == ["Automatic", "Enabled", "Disabled", "Disabled", "Disabled", "Unknown"]
+    assert placement_components(spd, config, "Top") == spd.components
+    spd.components = spd.components[2:]
+    assert plan_pages(config, spd)[0] == ["CAP_배치도면"]
+
+
 def test_empty_and_invalid_dcr_rejected(tmp_path):
     with pytest.raises(ValueError, match="유효한 데이터"):
         build_report(ReportConfig(), None, None, tmp_path / "empty.xlsx")

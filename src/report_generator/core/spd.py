@@ -173,6 +173,7 @@ def _scan(path, signature, encoding, progress, cancel):
     model_description_caps: list[float] = []
     model_double_stack_comment = False
     connection = None
+    connect_header = ""
     port = None
     terminal = ""
     positive_nets = []
@@ -321,6 +322,15 @@ def _scan(path, signature, encoding, progress, cancel):
                             model_invalid = True
                     continue
                 if section == "connect":
+                    if connect_header and text.startswith("+") and not _PIN.match(text):
+                        connect_header += " " + text[1:]
+                        continue
+                    if connect_header:
+                        props = {key.lower(): value for key, value in _PROPERTIES.findall(connect_header)}
+                        if "usage" in props:
+                            usage = props["usage"].strip('"').lower()
+                            connection.status = {"0b1000": "Enabled", "0b111000": "Disabled"}.get(usage, "Unknown")
+                        connect_header = ""
                     if text.lower().startswith(".endc"):
                         section = ""
                     elif _PIN.match(text):
@@ -404,9 +414,8 @@ def _scan(path, signature, encoding, progress, cancel):
                 elif text.startswith(".Connect "):
                     if len(tokens) < 3 or tokens[1] in components:
                         raise ValueError("Invalid or duplicate SPD instance assignment.")
-                    props = dict(_PROPERTIES.findall(text))
-                    status = {"0b1000": "Enabled", "0b111000": "Disabled", "": "Automatic"}.get(props.get("Usage", ""), "Unknown")
-                    connection = Component(tokens[1], tokens[2], status=status)
+                    connect_header = text
+                    connection = Component(tokens[1], tokens[2])
                     components[connection.refdes] = connection
                     section = "connect"
                 elif text.startswith(".Component "):

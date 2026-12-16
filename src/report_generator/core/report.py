@@ -499,6 +499,7 @@ def _write_dcr(ws, rows, config, *, channel_keys=None):
 
 
 def _write_caps(ws, rows, spd, config, *, channel_keys=None):
+    _note(ws, 2, "* Active only (Enabled / Automatic)", 1)
     sites = list(dict.fromkeys(row["site"] for row in rows))
     channels = list(dict.fromkeys(row["channel"] for row in rows))
     values = sorted({row["capacitance_f"] for row in rows}, key=capacitance_sort_key)

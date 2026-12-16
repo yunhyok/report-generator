@@ -59,6 +59,18 @@ def test_assignments_geometry_models_ports_and_aliases(tmp_path):
     assert (data.ports[0].index, data.ports[0].net, data.ports[0].site, data.ports[0].channel) == (9, "U2_POWER", "SITE2", "POWER")
 
 
+@pytest.mark.parametrize("attributes, expected", [
+    ('\n+ Checked = 1\n+ USAGE = "0B1000"', "Enabled"),
+    (" Usage =\n+ 0b111000 Checked = 1", "Disabled"),
+    ("\n+ Usage = 0b1010", "Unknown"),
+])
+def test_continued_usage_belongs_to_its_connection_header(tmp_path, attributes, expected):
+    path = tmp_path / "usage.spd"
+    path.write_text(f".Connect C1 CAP{attributes}\n.EndC\n"
+                    ".Connect C2 CAP\n1 $Package.Node1::VDD\n+ Usage = 0b111000\n.EndC\n", encoding="utf-8")
+    assert [c.status for c in read_spd(path).components] == [expected, "Automatic"]
+
+
 def test_cancel_source_changes_and_incomplete_input(tmp_path):
     path = tmp_path / "synthetic.spd"
     path.write_text(SAMPLE, encoding="utf-8")

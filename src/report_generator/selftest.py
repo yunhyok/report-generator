@@ -32,6 +32,12 @@ C1 1 2 100n
 .EndC
 .Part CAP_100N Outline = 1mm 0.5mm
 .Component C1 1mm 2mm StartLayer = Signal$TOP AttachLayer = TopAir
+.Connect C2 CAP_100N
++ Usage = 0b111000 Checked = 1
+1 $Package.Node5::SITE0-POWER
+2 $Package.Node6::GND
+.EndC
+.Component C2 3mm 2mm StartLayer = Signal$TOP AttachLayer = TopAir
 .PartialCkt SOCKET_4P_LGA ExtNode = 1 2
 .EndPartialCkt
 .Connect LGA1 SOCKET_4P_LGA
